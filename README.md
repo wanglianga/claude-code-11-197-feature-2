@@ -1,6 +1,6 @@
 # 车站导向牌批次校样台（BATCH-197）
 
-印制班三块导向牌的批次校样与签认应用，使用 **React 19 + TypeScript + Vite 6** 实现。
+印制班三块导向牌的批次校样与签认应用，使用 **React 19 + TypeScript + Vite 6** 实现；并提供 B 版离线交接：可下载入口单区、服务柜台单区与三区合册三份断网可单独打开的 HTML 校样。
 
 | 牌号 | 版次 | 区域 | 站码 | 中阿对照文案 | 字形子集 | 首次到货记录 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -27,6 +27,42 @@ B 版符号沿用原 PUA 编号（`U+E100/E105`、`U+E300/E305`、`U+E500/E505`�
 5. **传输预算无管控**：旧流程加载两个 full 字体。
    → 只请求三个本区子集，导航至三块签齐字形响应体实收 **55,396 字节（54.10 KiB）**，远低于 **115 KiB** 预算；页面遥测面板与核验报告同时记录请求数与字节。
 
+## B 版离线交接（三份可单独打开的离线校样）
+
+到站台核对的人员只能带走“能单独打开的一份 HTML”。因此新增离线交接面板，可下载三件互不依赖的离线校样，每件资源（字体、样式、脚本）全部内嵌，断网直接双击打开：
+
+| 用途 | 文件名 | 区域 | 站码 | 字形子集 |
+| --- | --- | --- | --- | --- |
+| 入口值班员单区 | `offline-B-entry-area0.html` | 0 · 车站入口（正文仅此一处） | B12 | B-0 |
+| 服务柜台单区 | `offline-B-counter-area2.html` | 2 · 服务柜台（正文仅此一处） | D09 | B-2 |
+| 巡查员三区合册 | `offline-B-all-regions.html` | 0/1/2 依次可查 | B12 / C04 / D09 | B-0, B-1, B-2 |
+
+**针对“旧件把另一版字形也塞进去、压小后同号新符号显示成旧字形”的根治**：
+
+- 旧件同时内嵌 A/B 两版整套字形，子集化时按码位可能取到 A 版轮廓。本实现**只内嵌每个区域的最小 B 版字形子集** `public/offline/glyphs/B-{0,1,2}.woff2`（每个仅 696–720 字节、只含该区两个码位），由 `scripts/build-offline-fonts.py` 从 **B 版分区字形** `public/fonts/B-{0,1,2}.woff2` 精确抽取，脚本用记录笔逐条比较轮廓指令与前进宽度，断言子集轮廓与 B 版源**完全一致**、与 A 版同号**不同**（来源证明见 `reports/offline-font-provenance.json`）。
+- 生成前，浏览器把待内嵌字体真正加载进 `FontFace` 并以 canvas 量宽，只有实测成对宽 ≈ **60px**（B 版契约；若为 36px 即说明取到 A 版旧字形）才产出。
+- 因此同号（如入口区 `U+E100/E105`）画出的必为 B 版轮廓；核验脚本另以**逐像素截图**再次确认 B 版子集 ≠ A 版同号字形。
+
+三件均为 B 版字形实绘；中阿文案 `dir="rtl"`、站码 `dir="ltr"` + `unicode-bidi:isolate`，方向正确；符号槽按 `widths-B.json` 在 40px 下插值预留 60px，站码不随字形移动。
+
+### 离线交接实测结论（2026-12-11，本容器内执行 `npm run verify:offline`）
+
+**52/52 断言全部通过，进程退出码 0**。用**全新持久化 profile** 在线下载三件并记录磁盘实收字节，随后**彻底关闭该浏览器**，改用**全新 profile、`offline: true` 断网**的 Chromium 以 `file://` 逐件打开：
+
+| 用途 | 实收字节 | KiB | 出现区域 | 实测字宽 | 站码 | 断网外部请求 | 上限 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 入口单区 | **6,279** | 6.13 | 0（车站入口） | 60 px | B12 | 0 | ≤ 75 KiB |
+| 服务柜台单区 | **6,271** | 6.12 | 2（服务柜台） | 60 px | D09 | 0 | ≤ 75 KiB |
+| 三区合册 | **10,340** | 10.10 | 0/1/2（入口、换乘、柜台） | 60/60/60 px | B12/C04/D09 | 0 | ≤ 75 KiB |
+
+- 三件均 ≤ 75 KiB 上限，且面板回写字节与磁盘实收一致。
+- 断网打开：0 外部请求、0 页面错误，就绪自检 `data-offline-ready` 通过，每个区域 `document.fonts.check` 为真、实测成对宽均为 60px。
+- 单区件正文只含该区一处（section 数 = 1），未出现其它区域站码；合册依次含 0/1/2 三区、可依次查完。
+- 方向：全部区域中阿文案 `direction=rtl`、站码 `direction=ltr`。
+- 防旧字形：三件中每个 B 版子集与 A 版同号字形逐像素**均不同**（5/5 断言通过）；另用字体工具确认轮廓签名与 B 版源一致、与 A 版不同。
+
+报告：[`reports/OFFLINE-HANDOFF.md`](reports/OFFLINE-HANDOFF.md)、[`reports/offline-handoff-report.json`](reports/offline-handoff-report.json)、字形来源 [`reports/offline-font-provenance.json`](reports/offline-font-provenance.json)，离线打开截图 `reports/offline-{single-0,single-2,combined}.png`。
+
 ## 技术栈与目录
 
 - React 19.1、TypeScript 5.9（strict）、Vite 6.3、`@vitejs/plugin-react` 4.4
@@ -43,12 +79,14 @@ B 版符号沿用原 PUA 编号（`U+E100/E105`、`U+E300/E305`、`U+E500/E505`�
 ├── public/
 │   ├── delivery/               # A-0 / B-1 / B-2(active:false) / B-2-retry(active:true)
 │   ├── widths-A.json widths-B.json
-│   └── fonts/A-0.woff2 B-1.woff2 B-2.woff2
+│   ├── fonts/A-0.woff2 B-0.woff2 B-1.woff2 B-2.woff2
+│   └── offline/glyphs/         # B-0/B-1/B-2 最小字形子集（仅两个码位，供离线件内嵌）
+├── reference/fonts/            # A-0/A-1/A-2 仅核验脚本逐像素对照用，不参与构建/部署
 ├── src/
 │   ├── main.tsx / App.tsx / styles.css
 │   ├── domain.ts               # 批次定义、版次/区域/牌号契约、记录类型
-│   ├── hooks/useBatchProof.ts  # 单牌核验状态机与签认/复查/重置
-│   ├── components/             # ProofCard / RecordTable / TelemetryPanel
+│   ├── hooks/useBatchProof.ts  # 单牌核验状态机与签认/复查/重置、离线交接预检与导出
+│   ├── components/             # ProofCard / RecordTable / TelemetryPanel / OfflineHandoffPanel
 │   └── lib/                    # urls / delivery / widths / fontLoader / glyphVerify / records / telemetry
 ├── scripts/verify.mjs          # Playwright 端到端核验 harness（题设节流 + 规定顺序）
 └── reports/                    # 验证产物：VERIFICATION.md、verification-report.json、截图
@@ -76,6 +114,12 @@ npm run preview                       # http://127.0.0.1:4173/
 npm run dev                           # http://127.0.0.1:5173/
 ```
 
+离线交接所需的最小 B 版字形子集 `public/offline/glyphs/B-{0,1,2}.woff2` 已随仓库提供；如需从 B 版源字形重新生成并校验轮廓一致，执行：
+
+```bash
+python3 scripts/build-offline-fonts.py    # 或 npm run build:offline-fonts（需 fonttools + brotli）
+```
+
 也可以直接把 `dist/` 交给任意静态服务器/CDN 托管（`base: './'`，资源均为相对路径）。
 
 ### 一键 Docker / Compose
@@ -89,7 +133,7 @@ docker compose up --build
 
 ## 测试账号
 
-本项目是**纯前端校样台，没有注册、登录、角色或后端鉴权**，因此不存在测试账号/密码，核验与手工操作均无需凭据。签认记录只保存在当前浏览器的 `localStorage`（键 `batch-proof-records-v1` 与兼容键 `shipment`）；点击页头“重置本批”可清空记录并重新核验。
+本项目是**纯前端校样台，没有注册、登录、角色或后端鉴权**，因此不存在测试账号/密码，核验与手工操作均无需凭据。签认记录只保存在当前浏览器的 `localStorage`（键 `batch-proof-records-v1` 与兼容键 `shipment`）；点击页头“重置本批”可清空记录并重新核验。离线交接面板的三份 HTML 由浏览器直接下载到本机“下载”目录，不需要任何账号或联网即可打开。
 
 ## 验证方式
 
@@ -146,12 +190,34 @@ npm run verify                       # 自动在随机端口启动 serve.py 并�
 2. 观察 P01/P02 先显示“正确 X 版符号已实际画出（成对宽 36.0/60.0px）”，签认二者；P03 显示“本区字形材料尚未到齐（active=false）”且签认按钮禁用。
 3. 查看“签认记录”表已有 P01/P02 两条；点击 P03 的“复查到货”，待其状态变 ready 后签认 P03。
 4. 页头变为“整批已签齐（3/3）”；刷新/关闭重开页面，三条记录仍在。
+5. 在“B 版离线交接”面板（三区预检通过后）依次点击三个按钮，下载 `offline-B-entry-area0.html`、`offline-B-counter-area2.html`、`offline-B-all-regions.html`；断网后直接双击打开，核对三件各自可独立显示、全为 B 版符号、站码方向正确。
+
+### 离线交接核验（已实际执行）
+
+```bash
+npm install
+npm run build
+npx playwright install chromium
+npm run verify:offline      # 在线全新 profile 实下载三件 + 断网全新 profile 逐件打开
+```
+
+`scripts/verify-offline.mjs` 的流程与断言（52 项，详见 [`reports/OFFLINE-HANDOFF.md`](reports/OFFLINE-HANDOFF.md)）：
+
+- 在线：全新持久化 profile 打开校样台，等“B 版三区预检”ready（三区实测 60px），用真实下载事件取得三件，记录**磁盘实收字节**并核对面板回写一致；
+- 离线：**彻底关闭该浏览器**，另起**全新 profile、`offline:true`** 的 Chromium，以 `file://` 逐件打开，断言 0 外部请求、0 页面错误、就绪自检通过；
+- 逐件核对：区域序列（单区 = 1 处、合册 = 0/1/2）、未串入其它区域站码、实测成对宽 60px、字形码位与区域对应、中阿 RTL / 站码 LTR 方向、符号槽 60px、站码文本完整；
+- 防旧字形：把每件内嵌的 B 版子集与 `reference/fonts` 中 A 版同号字形**逐像素截图比较**，断言二者不同（5/5）；字体轮廓签名比对另见 `reports/offline-font-provenance.json`；
+- 上限：每件 disk bytes ≤ **75 KiB**。
+
+最近一次结果：三件实收 **6,279 / 6,271 / 10,340 字节**，全部 ≤ 75 KiB，断网 0 外部请求，52/52 通过，退出码 0。
 
 ## 页面内可观测接口
 
 - `window.__PROOF_TELEMETRY__()`：每牌阶段、等待 ms、字形 URL/请求数/`encodedBodySize` 字节、实测宽度、各时间点。
 - `window.__BATCH_RECORDS__()`：从 localStorage 读取结构化签认记录数组。
 - DOM 钩子：`article[data-proof="P0x"][data-state][data-signed]`、`[data-sign="P0x"]`、`[data-retry="P0x"]`、`[data-station-code]`、`[data-mark-slot]`、`#complete`、`#receipts`、`#record-table tr[data-record-id]`、`#telemetry-table`。
+- 离线交接钩子：`[data-handoff-status]`、`[data-handoff-area]`（含 `data-measured-width`）、下载按钮 `[data-handoff="single-0|single-2|combined"][data-filename]`、产物字节 `[data-artifact-bytes]`。
+- 离线件自带自检：打开后 `<html>` 上出现 `data-offline-ready="true"`，`data-offline-selfcheck` 为 JSON，列出各区域实测宽度、字体族与 `document.fonts.check` 结果。
 
 ## 故障排查
 

@@ -3,6 +3,7 @@ import { useBatchProof } from './hooks/useBatchProof';
 import { ProofCard } from './components/ProofCard';
 import { RecordTable } from './components/RecordTable';
 import { TelemetryPanel } from './components/TelemetryPanel';
+import { OfflineHandoffPanel } from './components/OfflineHandoffPanel';
 
 export default function App() {
   const {
@@ -13,9 +14,11 @@ export default function App() {
     complete,
     totalGlyphBytes,
     totalGlyphRequests,
+    handoff,
     sign,
     retry,
     resetAll,
+    downloadHandoff,
   } = useBatchProof();
 
   const signedCount = PROOFS.filter((p) => signedIds.has(p.id)).length;
@@ -61,6 +64,7 @@ export default function App() {
       </section>
 
       <RecordTable records={records} />
+      <OfflineHandoffPanel handoff={handoff} onDownload={(key) => void downloadHandoff(key)} />
       <TelemetryPanel telemetry={telemetrySnapshot} totalBytes={totalGlyphBytes} totalRequests={totalGlyphRequests} />
 
       <footer className="app-footer">

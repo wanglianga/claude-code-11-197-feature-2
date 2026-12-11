@@ -10,7 +10,9 @@
     "preview": "vite preview --host 127.0.0.1",
     "serve:fixture": "python3 serve.py --port 8765",
     "typecheck": "tsc --noEmit",
-    "verify": "node scripts/verify.mjs"
+    "verify": "node scripts/verify.mjs",
+    "build:offline-fonts": "python3 scripts/build-offline-fonts.py",
+    "verify:offline": "node scripts/verify-offline.mjs"
   },
   "dependencies": {
     "react": "19.1.0",

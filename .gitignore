@@ -92,3 +92,5 @@ temp/
 *recording*.webm
 *recording*.mp4
 *trace*.jsonl
+.verify-offline-online-profile/
+.verify-offline-offline-profile/

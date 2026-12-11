@@ -621,3 +621,94 @@ th:nth-child(8) {
     animation: none;
   }
 }
+
+/* ---------------- B 版离线交接 ---------------- */
+
+.handoff-panel .handoff-hint {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.handoff-table {
+  min-width: 0;
+  width: 100%;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+}
+
+.handoff-table td,
+.handoff-table th {
+  padding: 6px 9px;
+}
+
+.handoff-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.handoff-btn {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-items: flex-start;
+  text-align: left;
+  padding: 10px 14px;
+  border: 1px solid var(--teal);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--teal-dark);
+  min-width: 210px;
+}
+
+.handoff-btn:hover:not(:disabled) {
+  background: var(--teal-soft);
+}
+
+.handoff-btn.is-combined {
+  border-color: var(--orange);
+  color: var(--orange);
+  background: var(--orange-soft);
+}
+
+.handoff-btn.is-combined:hover:not(:disabled) {
+  background: #ffe6cf;
+}
+
+.handoff-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+  border-color: var(--line);
+  color: var(--muted);
+  background: #f5f7f6;
+}
+
+.handoff-kind {
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.handoff-file {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.handoff-bytes {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--green);
+}
+
+.handoff-status {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.handoff-panel[data-handoff-status="blocked"] .handoff-status,
+.handoff-panel[data-handoff-status="error"] .handoff-status {
+  color: var(--red);
+  font-weight: 600;
+}

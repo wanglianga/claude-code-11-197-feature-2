@@ -6,6 +6,14 @@ import { loadBoardFont } from '../lib/fontLoader';
 import { verifyCorrectGlyph } from '../lib/glyphVerify';
 import { resolveMarkWidth } from '../lib/widths';
 import { clearAllRecords, loadRecords, upsertRecord } from '../lib/records';
+import {
+  buildOfflineProof,
+  OFFLINE_EXPORTS,
+  probeOfflineMaterials,
+  type OfflineArtifact,
+  type OfflineExportDef,
+  type OfflineRegionResult,
+} from '../lib/offlineProof';
 import { wallClockIso } from '../lib/urls';
 
 export interface CardRuntime {
@@ -38,6 +46,27 @@ function initialCards(): Record<string, CardRuntime> {
   );
 }
 
+/** 离线交接（B 版三区）总体可用态 */
+export type HandoffStatus = 'checking' | 'ready' | 'blocked' | 'busy' | 'error';
+
+export interface HandoffState {
+  status: HandoffStatus;
+  message: string;
+  /** B 版三区预检结果：入口 B-0、换乘 B-1、服务柜台 B-2，含实测宽度与字节 */
+  bRegions: OfflineRegionResult[];
+  /** 各件最后生成结果（字节、区域、字宽），按 key 索引 */
+  artifacts: Record<string, OfflineArtifact>;
+  currentKey: string | null;
+}
+
+const HANDOFF_INITIAL: HandoffState = {
+  status: 'checking',
+  message: '正在预检 B 版三区字形材料…',
+  bRegions: [],
+  artifacts: {},
+  currentKey: null,
+};
+
 export interface BatchProofApi {
   cards: Record<string, CardRuntime>;
   records: SignRecord[];
@@ -46,15 +75,18 @@ export interface BatchProofApi {
   complete: boolean;
   totalGlyphBytes: number;
   totalGlyphRequests: number;
+  handoff: HandoffState;
   sign: (p: ProofDef) => void;
   retry: (p: ProofDef) => void;
   resetAll: () => void;
+  downloadHandoff: (key: string) => Promise<void>;
 }
 
 export function useBatchProof(): BatchProofApi {
   const [cards, setCards] = useState<Record<string, CardRuntime>>(initialCards);
   const [records, setRecords] = useState<SignRecord[]>(() => loadRecords());
   const [telemetrySnapshot, setTelemetrySnapshot] = useState(() => telemetry.snapshot());
+  const [handoff, setHandoff] = useState<HandoffState>(HANDOFF_INITIAL);
 
   useEffect(() => telemetry.subscribe(setTelemetrySnapshot), []);
 
@@ -169,6 +201,27 @@ export function useBatchProof(): BatchProofApi {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // 离线交接预检：把三个 B 版最小字形子集真正加载并量宽（不依赖牌卡到货记录）。
+  useEffect(() => {
+    let cancelled = false;
+    void probeOfflineMaterials().then(
+      (bRegions) => {
+        if (!cancelled) {
+          setHandoff((prev) => ({ ...prev, status: 'ready', bRegions, message: 'B 版三区字形已就绪，可导出离线校样' }));
+        }
+      },
+      (err: unknown) => {
+        if (!cancelled) {
+          const msg = err instanceof Error ? err.message : '未知错误';
+          setHandoff((prev) => ({ ...prev, status: 'blocked', message: `B 版字形预检失败：${msg}` }));
+        }
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const sign = useCallback(
     (p: ProofDef) => {
       const card = cards[p.id];
@@ -211,6 +264,39 @@ export function useBatchProof(): BatchProofApi {
     PROOFS.forEach((p) => void runCheck(p));
   }, [runCheck]);
 
+  const downloadHandoff = useCallback(
+    async (key: string) => {
+      const def: OfflineExportDef | undefined = OFFLINE_EXPORTS.find((d) => d.key === key);
+      if (!def) return;
+      setHandoff((prev) => ({ ...prev, status: 'busy', currentKey: key, message: `正在生成 ${def.title}…` }));
+      try {
+        const artifact = await buildOfflineProof(def);
+        // 触发浏览器下载（文件名由 download 属性决定，便于核验脚本按名取证）
+        const blob = new Blob([artifact.html], { type: 'text/html;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement('a');
+        anchor.href = url;
+        anchor.download = artifact.filename;
+        anchor.rel = 'noopener';
+        document.body.appendChild(anchor);
+        anchor.click();
+        anchor.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+        setHandoff((prev) => ({
+          ...prev,
+          status: 'ready',
+          currentKey: key,
+          artifacts: { ...prev.artifacts, [key]: artifact },
+          message: `${def.title} 已生成并下载（${artifact.bytes} 字节）`,
+        }));
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '未知错误';
+        setHandoff((prev) => ({ ...prev, status: 'error', currentKey: key, message: `离线校样生成失败：${msg}` }));
+      }
+    },
+    [],
+  );
+
   const signedIds = useMemo(() => new Set(records.map((r) => r.id)), [records]);
   const complete = useMemo(() => PROOFS.every((p) => signedIds.has(p.id)), [signedIds]);
   const totalGlyphBytes = useMemo(
@@ -230,8 +316,10 @@ export function useBatchProof(): BatchProofApi {
     complete,
     totalGlyphBytes,
     totalGlyphRequests,
+    handoff,
     sign,
     retry,
     resetAll,
+    downloadHandoff,
   };
 }

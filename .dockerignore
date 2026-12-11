@@ -10,3 +10,6 @@ Dockerfile
 docker-compose.yml
 .dockerignore
 README.md
+
+# Reference-only A-version fonts used solely by the offline verification harness
+reference/
